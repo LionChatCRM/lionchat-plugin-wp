@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: LionChat Lead Integrator
- * Description: Integração nativa WordPress/Elementor com o LionChat — tags, inboxes, respostas prontas, templates WhatsApp Cloud API, automações, fluxos do Flow Builder e captura de UTMs/cliques de anúncio.
+ * Description: Integração nativa WordPress/Elementor com o LionChat — etiquetas, inboxes, respostas prontas, templates WhatsApp Cloud API, automações, fluxos do Flow Builder e captura de UTMs/cliques de anúncio.
  * Version: 3.1
  * Author: LionChat
  * Author URI: https://lionchat.com.br
@@ -533,7 +533,7 @@ add_filter( 'pre_update_option_lion_custom_rules', function( $new_rules, $old_ru
             if ( ! empty( $tag ) && ! in_array( strtolower( $tag ), $existing ) ) {
                 lion_api( 'POST', '/labels', [ 'label' => [ 'title' => $tag, 'description' => 'Criada via LionChat WP', 'color' => '#f2a900' ] ] );
                 $existing[] = strtolower( $tag );
-                lion_log( "Tag '$tag' criada no LionChat.", 'SYNC' );
+                lion_log( "Etiqueta '$tag' criada no LionChat.", 'SYNC' );
             }
         }
     }
@@ -877,7 +877,7 @@ function lion_render_main_page() {
             border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; align-items: center;
         }
         .lion-tag-selected:empty::before {
-            content: 'Clique nas tags abaixo para adicionar'; color: #94a3b8; font-size: 13px;
+            content: 'Clique nas etiquetas abaixo para adicionar'; color: #94a3b8; font-size: 13px;
         }
         .lion-tag-pill {
             display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 12px;
@@ -918,7 +918,7 @@ function lion_render_main_page() {
             <div class="lion-header-logo"><?php echo lion_get_logo_svg( '#f2a900' ); ?></div>
             <div class="lion-header-text">
                 <h1>LionChat Lead Integrator <span class="lion-badge lion-badge-version">v<?php echo LION_VERSION; ?></span></h1>
-                <p>Integre seus formulários com o LionChat — leads, tags e mensagens automáticas.</p>
+                <p>Integre seus formulários com o LionChat — leads, etiquetas e mensagens automáticas.</p>
             </div>
             <div class="lion-header-right">
                 <span id="lion-conn-badge" class="lion-badge <?php echo $has_creds ? 'lion-badge-disconnected' : 'lion-badge-disconnected'; ?>">
@@ -1097,7 +1097,7 @@ function lion_render_main_page() {
             <!-- REGRAS -->
             <div class="lion-card">
                 <h2 class="lion-card-title"><span class="dashicons dashicons-editor-table"></span> Regras por Formulário</h2>
-                <p class="lion-card-desc">Vincule cada formulário a uma tag e escolha a ação. <strong>WhatsApp QR (WAHA)</strong>: resposta pronta ou automação. <strong>WhatsApp Cloud API</strong>: template aprovado pela Meta ou automação.</p>
+                <p class="lion-card-desc">Vincule cada formulário a uma etiqueta e escolha a ação. <strong>WhatsApp QR (WAHA)</strong>: resposta pronta ou automação. <strong>WhatsApp Cloud API</strong>: template aprovado pela Meta ou automação.</p>
 
                 <div style="margin-bottom: 16px; display: flex; gap: 8px; align-items: center;">
                     <button type="button" id="lion-refresh-data" class="lion-btn lion-btn-secondary">
@@ -1127,11 +1127,11 @@ function lion_render_main_page() {
                                     </div>
                                 </div>
                                 <div class="lion-field lion-tag-wrapper">
-                                    <label>Tag(s)</label>
+                                    <label>Etiqueta(s)</label>
                                     <input type="hidden" name="lion_custom_rules[<?php echo $idx; ?>][tag]" class="lion-tag-input" value="<?php echo esc_attr( $rule['tag'] ?? '' ); ?>" />
                                     <div class="lion-tag-selected"></div>
                                     <div class="lion-tag-chips"></div>
-                                    <div class="hint">Clique nas tags para adicionar ou remover.</div>
+                                    <div class="hint">Clique nas etiquetas para adicionar ou remover.</div>
                                 </div>
                             </div>
 
@@ -1304,7 +1304,7 @@ function lion_render_main_page() {
                         updateAllRulesToggles();
                         inlineStatus(inboxSt, cachedInboxes.length + ' inbox(es)', 'ok');
                         var parts = [];
-                        if (cachedTags.length) parts.push(cachedTags.length + ' tag(s)');
+                        if (cachedTags.length) parts.push(cachedTags.length + ' etiqueta(s)');
                         if (cachedCanned.length) parts.push(cachedCanned.length + ' resposta(s)');
                         if (cachedForms.length) parts.push(cachedForms.length + ' formulário(s)');
                         if (cachedAutomations.length) parts.push(cachedAutomations.length + ' automação(ões)');
@@ -1362,7 +1362,7 @@ function lion_render_main_page() {
             loadRuleData(false).then(function() {
                 updateAllRulesToggles();
                 var parts = [];
-                if (cachedTags.length) parts.push(cachedTags.length + ' tag(s)');
+                if (cachedTags.length) parts.push(cachedTags.length + ' etiqueta(s)');
                 if (cachedCanned.length) parts.push(cachedCanned.length + ' resposta(s)');
                 if (cachedForms.length) parts.push(cachedForms.length + ' formulário(s)');
                 if (cachedAutomations.length) parts.push(cachedAutomations.length + ' automação(ões)');
@@ -1432,7 +1432,7 @@ function lion_render_main_page() {
             // Render available chips (area de baixo — todas as tags)
             chipsArea.innerHTML = '';
             if (!cachedTags.length) {
-                chipsArea.innerHTML = '<span style="font-size:12px;color:#94a3b8;">Nenhuma tag carregada. Clique em "Atualizar Dados".</span>';
+                chipsArea.innerHTML = '<span style="font-size:12px;color:#94a3b8;">Nenhuma etiqueta carregada. Clique em "Atualizar Dados".</span>';
                 return;
             }
             var lowerCurrent = currentTags.map(function(t) { return t.toLowerCase(); });
@@ -1898,7 +1898,7 @@ function lion_render_main_page() {
                 + '<div class="lion-grid-2">'
                 + '<div class="lion-field"><label>Formulário</label><select name="lion_custom_rules[' + idx + '][name]" class="lion-form-select"><option value="">-- Selecione --</option></select>'
                 + '<div class="lion-manual-form-wrapper"><input type="text" class="lion-manual-form-input" placeholder="Nome do formulário" /><button type="button" class="lion-btn lion-btn-secondary lion-manual-form-ok" style="padding:6px 14px;font-size:12px;">OK</button><button type="button" class="lion-btn lion-btn-secondary lion-manual-form-cancel" style="padding:6px 10px;font-size:12px;">✕</button></div></div>'
-                + '<div class="lion-field lion-tag-wrapper"><label>Tag(s)</label><input type="hidden" name="lion_custom_rules[' + idx + '][tag]" class="lion-tag-input" value="" /><div class="lion-tag-selected"></div><div class="lion-tag-chips"></div><div class="hint">Clique nas tags para adicionar ou remover.</div></div>'
+                + '<div class="lion-field lion-tag-wrapper"><label>Etiqueta(s)</label><input type="hidden" name="lion_custom_rules[' + idx + '][tag]" class="lion-tag-input" value="" /><div class="lion-tag-selected"></div><div class="lion-tag-chips"></div><div class="hint">Clique nas etiquetas para adicionar ou remover.</div></div>'
                 + '</div>'
                 + '<input type="hidden" name="lion_custom_rules[' + idx + '][action_type]" class="lion-action-type-input" value="canned" />'
                 + '<div class="lion-action-toggle"></div>'
@@ -2462,7 +2462,7 @@ function lion_process_lead( $form_name, $raw ) {
                     }
                     lion_api( 'POST', "/conversations/$conv_id/labels", [ 'labels' => $conv_labels ] );
                 }
-                lion_log( "Tag(s) '" . implode(', ', $tags) . "' aplicada(s) no contato e conversa.", 'SUCESSO' );
+                lion_log( "Etiqueta(s) '" . implode(', ', $tags) . "' aplicada(s) no contato e na conversa.", 'SUCESSO' );
             }
         }
 

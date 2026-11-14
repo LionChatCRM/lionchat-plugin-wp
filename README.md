@@ -7,7 +7,7 @@ Plugin nativo para capturar leads de formularios WordPress e Elementor, enviar a
 - Captura leads de formularios **Elementor Pro**, **Contact Form 7** e **WPForms**
 - Cria contatos automaticamente no LionChat via API
 - Envia mensagens automaticas pelo WhatsApp (respostas prontas ou templates Cloud API)
-- Aplica tags e dispara automacoes
+- Aplica etiquetas e dispara automacoes
 - **Tracking de campanhas**: captura UTMs, Google Click ID, Meta Click ID da URL e salva na conversa
 
 ## Tracking de Campanhas (v2.5)
@@ -93,7 +93,7 @@ Para cada formulario do site, voce pode configurar uma regra:
 2. **Acao**: escolha entre:
    - **Resposta Pronta**: envia uma mensagem pre-configurada
    - **Template WhatsApp**: envia template oficial da Cloud API (com variaveis)
-3. **Tags**: aplique tags automaticamente ao contato
+3. **Etiquetas**: aplique etiquetas automaticamente ao contato
 4. **Automacao**: dispare uma automacao do LionChat
 
 ## Formularios Suportados
