@@ -2,7 +2,7 @@
 /**
  * Plugin Name: LionChat Lead Integrator
  * Description: Integração nativa WordPress/Elementor com o LionChat — etiquetas, inboxes, respostas prontas, templates WhatsApp Cloud API, automações, fluxos do Flow Builder e captura de UTMs/cliques de anúncio.
- * Version: 3.2
+ * Version: 3.3
  * Author: LionChat
  * Author URI: https://lionchat.com.br
  * Text Domain: lionchat-lead
@@ -11,7 +11,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) exit;
 
-define( 'LION_VERSION', '3.2' );
+define( 'LION_VERSION', '3.3' );
 
 // ============================================================
 // AUTO-UPDATE — checa GitHub Releases e oferece atualizacao
@@ -48,13 +48,103 @@ function lion_log( $message, $level = 'INFO' ) {
     if ( count( $logs ) > 100 ) array_shift( $logs );
     $safe = preg_replace( '/api_access_token=[^&\s]+/', 'api_access_token=***', $message );
     $logs[] = '[' . current_time( 'Y-m-d H:i:s' ) . "] [$level] $safe";
-    update_option( 'lion_debug_logs', $logs );
+    update_option( 'lion_debug_logs', $logs, false );
+}
+
+// ============================================================
+// MANUTENÇÃO (só no painel): registro antigo, lista de formulários e teste da conexão segura
+// ============================================================
+add_action( 'admin_init', function() {
+    if ( get_option( 'lion_log_limpo' ) !== '1' ) {
+        delete_option( 'lion_debug_logs' );
+        // Recria a lista para ela deixar de ser carregada em todas as páginas do site
+        $formularios = get_option( 'lion_detected_forms' );
+        if ( is_array( $formularios ) ) {
+            delete_option( 'lion_detected_forms' );
+            add_option( 'lion_detected_forms', array_slice( $formularios, -LION_MAX_FORMS ), '', 'no' );
+        }
+        update_option( 'lion_log_limpo', '1' );
+    }
+    lion_check_secure_connection();
+});
+
+/**
+ * Testa uma vez por versão se o servidor do site consegue abrir uma conexão segura com o LionChat.
+ * Se falhar, tenta de novo de 10 em 10 minutos, só quando alguém abre o painel.
+ */
+function lion_check_secure_connection() {
+    if ( ! current_user_can( 'manage_options' ) || wp_doing_ajax() ) return;
+    if ( get_option( 'lion_tls_ok' ) === LION_VERSION || get_transient( 'lion_tls_wait' ) !== false ) return;
+    $url = get_option( 'lion_url' );
+    if ( empty( $url ) || empty( get_option( 'lion_token' ) ) ) return;
+    set_transient( 'lion_tls_wait', '1', 10 * MINUTE_IN_SECONDS );
+    $res = wp_remote_get( rtrim( $url, '/' ) . '/api', [ 'timeout' => 5 ] );
+    if ( is_wp_error( $res ) ) {
+        // Só avisa quando o problema é o certificado; fora do ar é outra coisa e passa sozinho
+        if ( preg_match( '/cURL error (35|51|58|60|77|83)\b|certificate|SSL/i', $res->get_error_message() ) ) {
+            update_option( 'lion_tls_error', '1' );
+        }
+        return;
+    }
+    delete_option( 'lion_tls_error' );
+    update_option( 'lion_tls_ok', LION_VERSION );
+}
+
+add_action( 'admin_notices', function() {
+    if ( get_option( 'lion_tls_error' ) !== '1' || ! current_user_can( 'manage_options' ) ) return;
+    echo '<div class="notice notice-error"><p><strong>LionChat:</strong> este site não conseguiu confirmar a conexão segura com o LionChat, e os leads não estão sendo enviados. '
+        . 'Peça à sua hospedagem: "atualizar os certificados raiz (CA) usados pelo PHP/cURL do servidor".</p></div>';
+});
+
+// Quantos formulários descobertos o plugin guarda
+define( 'LION_MAX_FORMS', 50 );
+
+// ============================================================
+// CAMPOS QUE NUNCA SAEM DO SITE: senha, número do cartão, CVV e validade do cartão
+// "cartão" e "validade" sozinhos continuam saindo: são respostas legítimas.
+// ============================================================
+function lion_is_forbidden_field( $name, $type = '', $autocomplete = '' ) {
+    $type = strtolower( (string) $type );
+    if ( in_array( $type, [ 'password', 'passwordconfirm', 'input_password', 'file', 'upload', 'fileupload', 'file-upload', 'file_upload', 'input_file', 'input_image', 'credit-card', 'creditcard' ], true ) ) return true;
+    if ( preg_match( '/credit[-_ ]?card/', $type ) ) return true;
+    if ( preg_match( '/^(cc-|current-password|new-password|one-time-code)/i', (string) $autocomplete ) ) return true;
+    $n = strtolower( remove_accents( (string) $name ) );
+    $n = trim( preg_replace( '/[^a-z0-9]+/', ' ', $n ) );
+    if ( preg_match( '/\b(nova|minha|sua|confirma|confirmar|confirme|repita|repetir)?senha\w*|password|passwd|passwort|contrasena|\b(pwd|pass)\b/', $n ) ) return true;
+    if ( preg_match( '/\b(cvv2?|cvc2?|cvn|csc)\b|codigo de seguranca|security code/', $n ) ) return true;
+    if ( preg_match( '/\b(numero|num|number)( (do|de|da|of|the|your|seu|meu|date|data))* (cartao|card)\b(?!( (do|de|da))* (sus|convenio|plano|fidelidade|cnpj|cidadao|visita|vacina|vacinacao|beneficio))|\bn( (do|de))+( seu)? (cartao|card)\b(?!( (do|de|da))* (sus|convenio|plano|fidelidade|cnpj|cidadao|visita|vacina|vacinacao|beneficio))|\b(cartao|card) (numero|num|number)\b|\bcard no\b|card ?number|\bcc ?(num|number|no)\b|numero(do)?cartao|numcartao/', $n ) ) return true;
+    if ( preg_match( '/\b(validade|vencimento|expira\w*|expiry|exp)( (do|de|da|of|the|your|seu|meu|date|data))* (cartao|card)\b(?!( (do|de|da))* (sus|convenio|plano|fidelidade|cnpj|cidadao|visita|vacina|vacinacao|beneficio))|\b(cartao|card) (validade|vencimento|expiry|expiration|exp)\b|\bcc ?exp\w*|cardexp\w*/', $n ) ) return true;
+    return false;
+}
+
+function lion_drop_forbidden_fields( $raw ) {
+    foreach ( array_keys( (array) $raw ) as $label ) {
+        if ( lion_is_forbidden_field( $label ) ) unset( $raw[ $label ] );
+    }
+    return $raw;
+}
+
+/** A conexão nem chegou a abrir (nada foi enviado)? Só nesse caso é seguro repetir. */
+function lion_never_connected( $error ) {
+    $m = $error->get_error_message();
+    if ( preg_match( '/cURL error (5|6|7):|unable to connect|could not resolve/i', $m ) ) return true;
+    return (bool) preg_match( '/cURL error 28:(?!.*bytes received).*(connect|resolv)/i', $m );
+}
+
+function lion_saved_key_hint() {
+    $chave = (string) get_option( 'lion_token' );
+    return $chave === '' ? 'Seu token de API' : 'Chave salva (final ' . substr( $chave, -4 ) . ')';
+}
+
+function lion_same_url( $a, $b ) {
+    $limpa = function( $u ) { return strtolower( rtrim( trim( (string) $u ), '/' ) ); };
+    return $limpa( $a ) !== '' && $limpa( $a ) === $limpa( $b );
 }
 
 // ============================================================
 // HELPER: LionChat API (suporta override de credenciais via $creds)
 // ============================================================
-function lion_api( $method, $path, $body = null, $creds = null ) {
+function lion_api( $method, $path, $body = null, $creds = null, $timeout = 15 ) {
     $url   = rtrim( $creds['url'] ?? get_option( 'lion_url', 'https://app.lionchat.com.br' ), '/' );
     $acc   = $creds['acc'] ?? get_option( 'lion_acc' );
     $token = $creds['token'] ?? get_option( 'lion_token' );
@@ -63,7 +153,7 @@ function lion_api( $method, $path, $body = null, $creds = null ) {
     }
     $endpoint = "$url/api/v1/accounts/$acc$path";
     $headers  = [ 'Content-Type' => 'application/json', 'api_access_token' => $token ];
-    $args     = [ 'headers' => $headers, 'sslverify' => false, 'timeout' => 15 ];
+    $args     = [ 'headers' => $headers, 'timeout' => $timeout ];
     if ( $method === 'GET' ) {
         $res = wp_remote_get( $endpoint, $args );
     } else {
@@ -71,7 +161,8 @@ function lion_api( $method, $path, $body = null, $creds = null ) {
         $res = wp_remote_post( $endpoint, $args );
     }
     if ( is_wp_error( $res ) ) {
-        // Retry 1x após 1 segundo em caso de falha de rede
+        // Repete 1x só quando a conexão nem abriu: se abriu e não respondeu, a mensagem pode ter saído
+        if ( $timeout < 15 || ! lion_never_connected( $res ) ) return $res;
         usleep( 1000000 );
         $res = ( $method === 'GET' ) ? wp_remote_get( $endpoint, $args ) : wp_remote_post( $endpoint, $args );
         if ( is_wp_error( $res ) ) return $res;
@@ -97,7 +188,6 @@ function lion_api_patch( $path, $body = null, $creds = null ) {
         'method'    => 'PATCH',
         'headers'   => [ 'Content-Type' => 'application/json', 'api_access_token' => $token ],
         'body'      => $body ? json_encode( $body ) : '{}',
-        'sslverify' => false,
         'timeout'   => 15,
     ];
     $res = wp_remote_request( $endpoint, $args );
@@ -115,10 +205,10 @@ function lion_get_ajax_creds() {
     $url   = sanitize_text_field( $_POST['live_url'] ?? '' );
     $acc   = sanitize_text_field( $_POST['live_acc'] ?? '' );
     $token = sanitize_text_field( $_POST['live_token'] ?? '' );
-    if ( ! empty( $url ) && ! empty( $acc ) && ! empty( $token ) ) {
-        return [ 'url' => $url, 'acc' => $acc, 'token' => $token ];
-    }
-    return null;
+    if ( empty( $url ) || empty( $acc ) ) return null;
+    // Campo vazio usa a chave salva, e só no endereço em que ela foi salva
+    if ( $token === '' && lion_same_url( $url, get_option( 'lion_url' ) ) ) $token = (string) get_option( 'lion_token' );
+    return [ 'url' => $url, 'acc' => $acc, 'token' => $token ];
 }
 
 // ============================================================
@@ -187,16 +277,36 @@ add_action( 'wp_head', function() {
         }
     })();
 
+    // Formulários e campos que o plugin nunca lê: login, busca, comentário, compra, senha e cartão
+    window.lionSkipForm = function(form) {
+        var acao = (form.getAttribute('action') || '').toLowerCase();
+        if (form.getAttribute('role') === 'search' || form.querySelector('input[type="password"], input[name="s"], input[name="log"], input[name="comment_post_ID"], [autocomplete^="cc-"], [name="billing_email"], [name="woocommerce-login-nonce"]')) return true;
+        if (form.matches('form.checkout, form.cart, .woocommerce-checkout form, #commentform, .comment-form, .woocommerce-form-login, .search-form')) return true;
+        return /wp-login\.php|wp-comments-post\.php|[?&]s=|\/checkout|finalizar-compra/.test(acao);
+    };
+    window.lionSkipField = function(el) {
+        if (/^(password|file|hidden|submit|button|image|reset)$/.test(el.type || '')) return true;
+        if (/^(cc-|current-password|new-password|one-time-code)/i.test(el.getAttribute('autocomplete') || '')) return true;
+        var n = (el.name || el.id || el.placeholder || '').toLowerCase();
+        try { n = n.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch(e) {}
+        n = n.replace(/[^a-z0-9]+/g, ' ').trim();
+        return /\b(nova|minha|sua|confirma|confirmar|confirme|repita|repetir)?senha\w*|password|passwd|passwort|contrasena|\b(pwd|pass)\b/.test(n) ||
+            /\b(cvv2?|cvc2?|cvn|csc)\b|codigo de seguranca|security code/.test(n) ||
+            /\b(numero|num|number)( (do|de|da|of|the|your|seu|meu|date|data))* (cartao|card)\b(?!( (do|de|da))* (sus|convenio|plano|fidelidade|cnpj|cidadao|visita|vacina|vacinacao|beneficio))|\bn( (do|de))+( seu)? (cartao|card)\b(?!( (do|de|da))* (sus|convenio|plano|fidelidade|cnpj|cidadao|visita|vacina|vacinacao|beneficio))|\b(cartao|card) (numero|num|number)\b|\bcard no\b|card ?number|\bcc ?(num|number|no)\b|numero(do)?cartao|numcartao/.test(n) ||
+            /\b(validade|vencimento|expira\w*|expiry|exp)( (do|de|da|of|the|your|seu|meu|date|data))* (cartao|card)\b(?!( (do|de|da))* (sus|convenio|plano|fidelidade|cnpj|cidadao|visita|vacina|vacinacao|beneficio))|\b(cartao|card) (validade|vencimento|expiry|expiration|exp)\b|\bcc ?exp\w*|cardexp\w*/.test(n);
+    };
+
     // AIDEV-NOTE: Integração LionTrack — quando formulário é submetido,
     // chama LionTrack.identify() pra vincular o visitor ao contato que o plugin vai criar.
     document.addEventListener('submit', function(e) {
         if (!window.LionTrack || !window.LionTrack.identify) return;
         var form = e.target;
-        if (!form || form.tagName !== 'FORM') return;
+        if (!form || form.tagName !== 'FORM' || window.lionSkipForm(form)) return;
         var data = {};
         var inputs = form.querySelectorAll('input, select, textarea');
         for (var i = 0; i < inputs.length; i++) {
             var el = inputs[i];
+            if (window.lionSkipField(el)) continue;
             var name = (el.name || el.id || el.placeholder || '').toLowerCase();
             var val = (el.value || '').trim();
             if (!val) continue;
@@ -219,7 +329,10 @@ add_action( 'wp_head', function() {
         // Busca o liontrack_token da conta via API (cacheado por 1 hora)
         $lt_token = get_transient( 'lion_liontrack_token' );
         if ( false === $lt_token && ! empty( $url ) && ! empty( $acc ) && ! empty( $token ) ) {
-            $res = lion_api( 'GET', '' );
+            // Guarda "sem código" por 10 minutos ANTES de perguntar: LionChat fora do ar não pode segurar as páginas do site
+            $lt_token = '';
+            set_transient( 'lion_liontrack_token', '', 10 * MINUTE_IN_SECONDS );
+            $res = lion_api( 'GET', '', null, null, 3 );
             if ( ! is_wp_error( $res ) ) {
                 $lt_token = $res['liontrack_token'] ?? '';
                 set_transient( 'lion_liontrack_token', $lt_token, HOUR_IN_SECONDS );
@@ -263,9 +376,22 @@ add_action( 'admin_menu', function() {
 // REGISTER SETTINGS
 // ============================================================
 add_action( 'admin_init', function() {
-    foreach ( [ 'lion_url', 'lion_acc', 'lion_token', 'lion_inbox', 'lion_outbox', 'lion_custom_rules', 'lion_liontrack_enabled' ] as $o ) {
+    foreach ( [ 'lion_acc', 'lion_inbox', 'lion_outbox', 'lion_custom_rules', 'lion_liontrack_enabled' ] as $o ) {
         register_setting( 'lion_opts_group', $o );
     }
+    // A ordem importa: o endereço é gravado antes da chave, e a chave confere se ele mudou
+    register_setting( 'lion_opts_group', 'lion_url', [ 'sanitize_callback' => function( $novo ) {
+        $atual = get_option( 'lion_url' );
+        if ( ! empty( $atual ) && ! lion_same_url( $novo, $atual ) ) $GLOBALS['lion_url_mudou'] = true;
+        return $novo;
+    } ] );
+    register_setting( 'lion_opts_group', 'lion_token', [ 'sanitize_callback' => function( $nova ) {
+        $nova = trim( (string) $nova );
+        if ( $nova !== '' ) return $nova;
+        if ( empty( $GLOBALS['lion_url_mudou'] ) ) return (string) get_option( 'lion_token' );
+        add_settings_error( 'lion_token', 'lion_token_novo_endereco', 'O endereço do LionChat mudou. Cole a chave de API do endereço novo.' );
+        return '';
+    } ] );
 });
 
 // ============================================================
@@ -287,15 +413,16 @@ add_action( 'wp_ajax_lion_save_liontrack_toggle', function() {
 add_action( 'wp_ajax_lion_test_connection', function() {
     check_ajax_referer( 'lion_admin_nonce', 'nonce' );
     if ( ! current_user_can( 'manage_options' ) ) wp_send_json_error( 'forbidden', 403 );
-    $url   = sanitize_text_field( $_POST['url'] ?? '' );
-    $acc   = sanitize_text_field( $_POST['acc'] ?? '' );
-    $token = sanitize_text_field( $_POST['token'] ?? '' );
+    $creds = lion_get_ajax_creds();
+    $url   = $creds['url'] ?? '';
+    $acc   = $creds['acc'] ?? '';
+    $token = $creds['token'] ?? '';
     if ( empty( $url ) || empty( $acc ) || empty( $token ) ) {
         wp_send_json_error( 'Preencha todos os campos de conexão.' );
     }
     $res = wp_remote_get( rtrim( $url, '/' ) . "/api/v1/accounts/$acc/inboxes", [
         'headers' => [ 'api_access_token' => $token, 'Content-Type' => 'application/json' ],
-        'sslverify' => false, 'timeout' => 10,
+        'timeout' => 10,
     ]);
     if ( is_wp_error( $res ) ) wp_send_json_error( 'Erro: ' . $res->get_error_message() );
     $code = wp_remote_retrieve_response_code( $res );
@@ -942,7 +1069,7 @@ function lion_render_main_page() {
                 <div class="lion-grid-2">
                     <div class="lion-field">
                         <label>Token de Acesso</label>
-                        <input type="password" name="lion_token" id="lion_token" value="<?php echo esc_attr( get_option( 'lion_token' ) ); ?>" placeholder="Seu token de API" />
+                        <input type="password" name="lion_token" id="lion_token" value="" autocomplete="new-password" placeholder="<?php echo esc_attr( lion_saved_key_hint() ); ?>" />
                     </div>
                     <div class="lion-field">
                         <label>ID da Conta</label>
@@ -2138,6 +2265,18 @@ function lion_find_or_create_conversation( $contact_id, $inbox_id, $custom_attri
     return null;
 }
 
+/** Guarda no máximo 50 formulários; cheio, sai o mais antigo que não tem regra. */
+function lion_add_detected_form( $detected, $form_name, $rules ) {
+    $com_regra = [];
+    foreach ( (array) $rules as $rule ) $com_regra[] = strtolower( trim( $rule['name'] ?? '' ) );
+    foreach ( $detected as $i => $nome ) {
+        if ( count( $detected ) < LION_MAX_FORMS ) break;
+        if ( ! in_array( strtolower( trim( $nome ) ), $com_regra, true ) ) unset( $detected[ $i ] );
+    }
+    if ( count( $detected ) < LION_MAX_FORMS ) $detected[] = $form_name;
+    return array_values( $detected );
+}
+
 // ============================================================
 // PROCESSAMENTO CENTRAL DE LEAD (reutilizado por todos os hooks)
 // $form_name = nome do formulário
@@ -2147,13 +2286,14 @@ function lion_process_lead( $form_name, $raw ) {
     try {
         $rules = get_option( 'lion_custom_rules', [] );
         if ( empty( get_option('lion_url') ) || empty( get_option('lion_acc') ) || empty( get_option('lion_token') ) ) return;
+        $raw = lion_drop_forbidden_fields( $raw );
 
         // Auto-detect
         $detected = get_option( 'lion_detected_forms', [] );
         if ( ! is_array($detected) ) $detected = [];
         if ( ! empty($form_name) && ! in_array($form_name, $detected) ) {
-            $detected[] = $form_name;
-            update_option( 'lion_detected_forms', $detected );
+            $detected = lion_add_detected_form( $detected, $form_name, $rules );
+            update_option( 'lion_detected_forms', $detected, false );
         }
 
         // Find rule
@@ -2189,11 +2329,11 @@ function lion_process_lead( $form_name, $raw ) {
         // Normalize phone (padrão LionChat: +55DDDNNNNNNNNN)
         $phone_final = lion_normalize_phone( $phone );
         if ( empty( $phone_final ) ) {
-            lion_log( "Telefone inválido para '$name': '$phone'", 'AVISO' );
+            lion_log( "Lead do formulário '$form_name' sem telefone válido.", 'AVISO' );
             return;
         }
 
-        lion_log( "Lead recebido: $name | $phone_final | Formulário: $form_name", 'INFO' );
+        lion_log( "Lead recebido. Formulário: $form_name", 'INFO' );
 
         // 1. Find or create contact
         $search = lion_api( 'GET', '/contacts/search?q=' . urlencode($phone_final) );
@@ -2232,7 +2372,7 @@ function lion_process_lead( $form_name, $raw ) {
                 return;
             }
         }
-        if ( ! $contact_id ) { lion_log( "Contato não encontrado/criado para $phone_final", 'ERRO' ); return; }
+        if ( ! $contact_id ) { lion_log( "Contato não encontrado nem criado. Formulário: $form_name", 'ERRO' ); return; }
 
         // 2. Capturar UTMs do cookie (salvos pelo JS no frontend)
         $utm_data = lion_get_utm_from_cookie();
@@ -2315,9 +2455,9 @@ function lion_process_lead( $form_name, $raw ) {
                     }
                 }
                 if ( $sent ) {
-                    lion_log( "Resposta pronta (ID: $canned_id) enviada para $name (Conversa #$conv_id)", 'SUCESSO' );
+                    lion_log( "Resposta pronta (ID: $canned_id) enviada (Conversa #$conv_id)", 'SUCESSO' );
                 } else {
-                    lion_log( "Erro ao enviar resposta pronta (ID: $canned_id) para $name", 'ERRO' );
+                    lion_log( "Erro ao enviar resposta pronta (ID: $canned_id)", 'ERRO' );
                 }
             }
         } elseif ( $action_type === 'template' && $conv_id ) {
@@ -2369,7 +2509,7 @@ function lion_process_lead( $form_name, $raw ) {
                 if ( is_wp_error($send) ) {
                     lion_log( "Erro ao enviar template '$tpl_name': " . $send->get_error_message(), 'ERRO' );
                 } else {
-                    lion_log( "Template '$tpl_name' enviado para $name (Conversa #$conv_id)", 'SUCESSO' );
+                    lion_log( "Template '$tpl_name' enviado (Conversa #$conv_id)", 'SUCESSO' );
                 }
             }
         } elseif ( $action_type === 'automation' && $conv_id ) {
@@ -2477,6 +2617,12 @@ function lion_process_lead( $form_name, $raw ) {
 add_action( 'elementor_pro/forms/new_record', function( $record, $handler ) {
     $form_name = $record->get('form_settings')['form_name'] ?? '';
     $raw = $record->get_formatted_data();
+    foreach ( (array) $record->get( 'fields' ) as $id => $field ) {
+        if ( ! lion_is_forbidden_field( $id, $field['type'] ?? '' ) ) continue;
+        if ( ! empty( $field['title'] ) ) unset( $raw[ $field['title'] ] );
+        // Campo sem título sai do Elementor como "<Sem rótulo> <id>"
+        else foreach ( array_keys( $raw ) as $label ) if ( substr( $label, -strlen( " $id" ) ) === " $id" ) unset( $raw[ $label ] );
+    }
     lion_process_lead( $form_name, $raw );
 }, 10, 2 );
 
@@ -2496,8 +2642,13 @@ add_action( 'wpcf7_mail_sent', function( $contact_form ) {
         'tel' => 'Telefone', 'phone' => 'Telefone', 'name' => 'Nome', 'email' => 'Email',
         'nome' => 'Nome', 'telefone' => 'Telefone', 'whatsapp' => 'Telefone', 'celular' => 'Telefone',
     ];
+    $tipos = [];
+    if ( method_exists( $contact_form, 'scan_form_tags' ) ) {
+        foreach ( $contact_form->scan_form_tags() as $tag ) $tipos[ $tag->name ] = $tag->basetype;
+    }
     foreach ( $posted as $key => $value ) {
         if ( strpos( $key, '_wpcf7' ) === 0 ) continue; // campos internos do CF7
+        if ( lion_is_forbidden_field( $key, $tipos[ $key ] ?? '' ) ) continue;
         $label = $label_map[ $key ] ?? ucfirst( str_replace( [ '-', '_' ], ' ', $key ) );
         $raw[ $label ] = is_array($value) ? implode(', ', $value) : $value;
     }
@@ -2512,6 +2663,7 @@ add_action( 'wpforms_process_complete', function( $fields, $entry, $form_data, $
     $raw = [];
     foreach ( $fields as $field ) {
         $label = $field['name'] ?? $field['type'] ?? 'Campo';
+        if ( lion_is_forbidden_field( $label, $field['type'] ?? '' ) ) continue;
         $value = $field['value'] ?? '';
         if ( ! empty($value) ) {
             $raw[ $label ] = $value;
@@ -2530,6 +2682,7 @@ add_action( 'gform_after_submission', function( $entry, $form ) {
         $field_id = $field->id ?? null;
         if ( $field_id === null ) continue;
         $label = $field->label ?? "Campo $field_id";
+        if ( lion_is_forbidden_field( $label, $field->type ?? '' ) ) continue;
         $value = $entry[ $field_id ] ?? '';
         if ( $value === '' || $value === null ) continue;
         $raw[ $label ] = is_array($value) ? implode(', ', $value) : $value;
@@ -2543,8 +2696,10 @@ add_action( 'gform_after_submission', function( $entry, $form ) {
 add_action( 'fluentform/submission_inserted', function( $entry_id, $form_data, $form ) {
     $form_name = 'FluentForms: ' . ( $form->title ?? 'Sem nome' );
     $raw = [];
+    $tipos = lion_fluent_field_types( json_decode( $form->form_fields ?? '', true )['fields'] ?? [] );
     foreach ( (array) $form_data as $key => $value ) {
         if ( $key[0] === '_' ) continue; // _wpnonce, _ff_csrf, etc
+        if ( lion_is_forbidden_field( $key, $tipos[ $key ] ?? '' ) ) continue;
         if ( is_array($value) ) {
             $value = implode(', ', array_filter( array_map( 'strval', $value ) ) );
         }
@@ -2555,6 +2710,14 @@ add_action( 'fluentform/submission_inserted', function( $entry_id, $form_data, $
     lion_process_lead( $form_name, $raw );
 }, 10, 3 );
 
+function lion_fluent_field_types( $fields, $tipos = [] ) {
+    foreach ( (array) $fields as $f ) {
+        if ( ! empty( $f['attributes']['name'] ) ) $tipos[ $f['attributes']['name'] ] = $f['element'] ?? '';
+        foreach ( (array) ( $f['columns'] ?? [] ) as $c ) $tipos = lion_fluent_field_types( $c['fields'] ?? [], $tipos );
+    }
+    return $tipos;
+}
+
 // ============================================================
 // HOOK: Ninja Forms
 // ============================================================
@@ -2563,6 +2726,7 @@ add_action( 'ninja_forms_after_submission', function( $form_data ) {
     $raw = [];
     foreach ( ( $form_data['fields'] ?? [] ) as $field ) {
         $label = $field['label'] ?? $field['key'] ?? 'Campo';
+        if ( lion_is_forbidden_field( $label, $field['type'] ?? '' ) ) continue;
         $value = $field['value'] ?? '';
         if ( $value === '' || $value === null ) continue;
         $raw[ $label ] = is_array($value) ? implode(', ', $value) : $value;
@@ -2574,6 +2738,9 @@ add_action( 'ninja_forms_after_submission', function( $form_data ) {
 // HOOK: Forminator
 // ============================================================
 add_action( 'forminator_custom_form_submit_before_set_fields', function( $entry, $form_id, $field_data_array ) {
+    // Spam, rascunho e abandonado não são lead. Pagamento pendente entra: o aviso não se repete quando ele confirma.
+    if ( in_array( strtolower( (string) ( $entry->status ?? '' ) ), [ 'spam', 'draft', 'abandoned' ], true ) ) return;
+    if ( ! empty( $entry->is_spam ) ) return;
     $form_obj  = class_exists( 'Forminator_API' ) ? Forminator_API::get_form( $form_id ) : null;
     $form_name = 'Forminator: ' . ( is_object($form_obj) && ! empty( $form_obj->name ) ? $form_obj->name : "ID $form_id" );
     $raw = [];
@@ -2581,6 +2748,7 @@ add_action( 'forminator_custom_form_submit_before_set_fields', function( $entry,
         $key   = $field['name'] ?? '';
         $value = $field['value'] ?? '';
         if ( $value === '' || $value === null || empty( $key ) ) continue;
+        if ( lion_is_forbidden_field( $key, preg_replace( '/-\d+$/', '', $key ) ) || strpos( $key, 'confirm_password' ) === 0 ) continue;
         if ( is_array($value) ) {
             $value = implode(', ', array_filter( array_map( 'strval', $value ) ) );
         }
@@ -2675,19 +2843,11 @@ add_action( 'wp_footer', function() {
             return false;
         }
 
-        function isSearchOrLogin(form) {
-            if (form.role === 'search') return true;
-            var action = (form.action || '').toLowerCase();
-            return action.indexOf('wp-login.php') > -1 ||
-                   action.indexOf('?s=') > -1 ||
-                   form.querySelector('input[name="log"]') !== null;
-        }
-
         document.addEventListener('submit', function(e) {
             var form = e.target;
             if (!form || form.tagName !== 'FORM') return;
             if (isKnownPluginForm(form)) return;
-            if (isSearchOrLogin(form)) return;
+            if (!window.lionSkipForm || window.lionSkipForm(form)) return;
 
             var fields = {};
             var hasEmailOrPhone = false;
@@ -2695,7 +2855,7 @@ add_action( 'wp_footer', function() {
             for (var i = 0; i < inputs.length; i++) {
                 var el = inputs[i];
                 var name = (el.name || el.id || el.placeholder || '').toLowerCase();
-                if (!name || el.type === 'hidden' || el.type === 'submit' || el.type === 'button') continue;
+                if (!name || window.lionSkipField(el)) continue;
                 var val = (el.value || '').trim();
                 if (!val) continue;
                 fields[name] = val;

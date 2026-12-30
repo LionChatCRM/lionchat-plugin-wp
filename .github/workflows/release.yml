@@ -13,7 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Get version from tag
         id: version
@@ -32,25 +34,22 @@ jobs:
             exit 1
           fi
 
-      - name: Build plugin zip
+      - name: Verify release notes were written for this version
         run: |
-          STAGING_DIR="$RUNNER_TEMP/lionchat-lead-integrator"
-          mkdir -p "$STAGING_DIR"
-          rsync -av \
-            --exclude='.git' \
-            --exclude='.github' \
-            --exclude='*.zip' \
-            --exclude='plugin-src' \
-            --exclude='node_modules' \
-            --exclude='.DS_Store' \
-            --exclude='README.md' \
-            ./ "$STAGING_DIR/"
-          cd "$RUNNER_TEMP"
-          zip -r "$GITHUB_WORKSPACE/lionchat-lead-integrator.zip" lionchat-lead-integrator
+          if ! head -1 RELEASE_NOTES.md | grep -qF "v${{ steps.version.outputs.value }}"; then
+            echo "ERROR: RELEASE_NOTES.md nao comeca com a versao da tag."
+            exit 1
+          fi
+
+      # O zip leva SO o que esta nesta lista. Arquivo ou pasta nova do plugin precisa entrar aqui:
+      # faltar uma pasta que o arquivo principal carrega derruba o site do cliente.
+      - name: Build plugin zip
+        run: ./build-zip.sh lionchat-lead-integrator.zip
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           name: v${{ steps.version.outputs.value }}
-          generate_release_notes: true
+          generate_release_notes: false
+          body_path: RELEASE_NOTES.md
           files: lionchat-lead-integrator.zip
