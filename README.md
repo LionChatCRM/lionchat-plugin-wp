@@ -1,149 +1,58 @@
-# LionChat Lead Integrator - WordPress Plugin
+# LionChat Lead Integrator
 
-Plugin nativo para capturar leads de formularios WordPress e Elementor, enviar automaticamente para o LionChat com tracking completo de campanhas.
+Plugin de WordPress que envia os leads dos formulários do site para o LionChat.
 
 ## O que faz
 
-- Captura leads de formularios **Elementor Pro**, **Contact Form 7** e **WPForms**
-- Cria contatos automaticamente no LionChat via API
-- Envia mensagens automaticas pelo WhatsApp (respostas prontas ou templates Cloud API)
-- Aplica etiquetas e dispara automacoes
-- **Tracking de campanhas**: captura UTMs, Google Click ID, Meta Click ID da URL e salva na conversa
+- Conecta o site à sua conta do LionChat por um botão. Nenhuma chave da conta fica guardada no site.
+- Envia os leads só dos formulários que você ligar.
+- Cada formulário dispara a automação ou o fluxo que você escolher no painel do LionChat.
+- Guarda o lead e tenta de novo sozinho quando o LionChat não responde na hora.
+- Leva junto a origem da visita (UTMs e códigos de clique dos anúncios).
+- Liga o LionTrack no site, se a sua conta tiver o recurso.
 
-## Tracking de Campanhas (v2.5)
+## Instalar
 
-O plugin captura automaticamente parametros de campanha da URL do visitante e salva como atributos da conversa no LionChat.
+1. Baixe o [arquivo do plugin](https://github.com/elvislionwhite/lionchat-plugin-wp/releases/latest/download/lionchat-lead-integrator.zip).
+2. No WordPress, vá em **Plugins > Adicionar novo > Enviar plugin**, escolha o arquivo, instale e ative.
+3. No menu **LionChat**, clique em **Conectar com o LionChat** e confirme na tela que abrir. Se o seu painel abre em outro endereço, use **Usar outro endereço**.
+4. Ligue os formulários que devem enviar leads e salve.
+5. Clique em **Escolher o que cada formulário dispara** e escolha, no painel do LionChat, a automação ou o fluxo de cada um. Enquanto não escolher, o lead vira contato no LionChat, mas nada é disparado.
 
-### Como funciona
+Quem conecta precisa ser administrador da conta no LionChat ou ter a permissão de gerenciar automações ou fluxos.
 
-```
-1. Visitante chega no site via anuncio
-   URL: site.com/produto?utm_source=google&utm_medium=cpc&gclid=CjwKCA...
+## Formulários
 
-2. Plugin salva os parametros em cookie (persistente 30 dias)
+Elementor Pro, Contact Form 7, WPForms, Gravity Forms, Fluent Forms, Ninja Forms, Forminator e formulário de HTML comum. O de HTML aparece na lista depois que alguém o envia pela primeira vez.
 
-3. Visitante navega pelo site (cookie acompanha)
+O lead precisa de um telefone. O plugin reconhece nome, e-mail e telefone pelo nome do campo, e manda os outros campos junto.
 
-4. Visitante preenche formulario
+Campos de senha e de cartão nunca são lidos. Formulários de login, busca, comentário e compra ficam de fora.
 
-5. Plugin envia lead + dados de campanha para o LionChat
-   → Conversa criada ja com os dados de origem
-   → Ou conversa existente atualizada (merge, sem apagar dados anteriores)
-```
+## Origem da visita
 
-### Parametros capturados
+O plugin guarda por 30 dias, no navegador do visitante, de onde ele veio: `utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`, `gclid`, `gbraid`, `wbraid`, `fbclid`, `msclkid`, `ttclid`, `ctwa_*`, página de entrada, site de origem e tipo de aparelho. Esses dados vão com o lead para a conversa.
 
-| Parametro | Origem | Exemplo |
-|-----------|--------|---------|
-| `utm_source` | Qualquer campanha | google, facebook, instagram |
-| `utm_medium` | Qualquer campanha | cpc, email, social, organic |
-| `utm_campaign` | Qualquer campanha | black-friday, lancamento-v2 |
-| `utm_term` | Google Ads | sapato preto masculino |
-| `utm_content` | Variacao de anuncio | banner-v2, cta-verde |
-| `gclid` | Google Ads | CjwKCAjw... |
-| `gbraid` | Google Ads (iOS) | abc123... |
-| `wbraid` | Google Ads (Web) | xyz789... |
-| `fbclid` | Meta Ads (link) | IwAR3x... |
-| `ctwa_clid` | Meta Click-to-WhatsApp | abc123 |
-| `ctwa_source_id` | Meta CTWA | 12345678 |
-| `ctwa_source_url` | Meta CTWA | https://fb.com/ads/... |
-| `ctwa_source_type` | Meta CTWA | ad, post |
+## Entrega
 
-### Comportamento do cookie
+- Lead não entregue fica guardado no site, fora do acesso público, e sai sozinho quando o LionChat volta. As tentativas começam depois de 1 minuto e seguem por cerca de um dia.
+- Depois disso o plugin avisa no painel do WordPress, com o botão **Reenviar**. O lead fica guardado por 30 dias.
+- O registro da tela mostra só o formulário, a hora e o resultado.
 
-- **Persistente por 30 dias** desde a ultima visita (renova a cada acesso ao site)
-- **Funciona entre paginas**: visitante pode entrar numa pagina e converter em outra
-- **Merge inteligente**: se o visitante voltar com UTMs novos, os novos substituem os mesmos campos e os diferentes sao mantidos
-- **Seguro**: flag `Secure` em sites HTTPS, valores sanitizados
+## Quem já usava a versão 3
 
-### Onde os dados ficam no LionChat
+Atualizar não muda nada: as regras da versão 3 continuam funcionando. Quando quiser trocar, abra o menu **LionChat**, conecte, confira a lista do que escolher no painel e clique em **Concluir a troca**. Aí a chave antiga é apagada do site; troque-a no LionChat também.
 
-Os dados de campanha sao salvos como `custom_attributes` da **conversa**:
-- Conversa nova: criada ja com os dados
-- Conversa existente: merge com dados anteriores (preserva dados CTWA do WhatsApp)
+## Desconectar
 
-Isso permite:
-- Ver de onde o lead veio direto na conversa
-- Cards do Kanban herdam automaticamente os dados de tracking da conversa
-- Futuros relatorios de vendas por origem de trafego
-
-## Instalacao
-
-1. Baixe o plugin: [Download](https://github.com/elvislionwhite/lionchat-plugin-wp/releases/latest/download/lionchat-lead-integrator.zip)
-2. No WordPress: **Plugins > Adicionar Novo > Enviar Plugin**
-3. Selecione o arquivo `.zip` e clique em **Instalar**
-4. **Ative** o plugin
-
-## Configuracao
-
-1. No menu lateral do WordPress, clique em **LionChat**
-2. Preencha:
-   - **URL da instancia**: `https://app.lionchat.com.br` (ja vem preenchido)
-   - **Token de Acesso**: encontrado em Configuracoes > Conta > Token de Acesso
-   - **ID da Conta**: numero da sua conta
-3. Clique em **Testar Conexao**
-4. Escolha a **Caixa de entrada** para notificacoes (opcional)
-5. Escolha a **Caixa WhatsApp** para envio automatico (opcional)
-
-## Regras de Formulario
-
-Para cada formulario do site, voce pode configurar uma regra:
-
-1. **Nome do formulario**: selecione da lista de formularios detectados
-2. **Acao**: escolha entre:
-   - **Resposta Pronta**: envia uma mensagem pre-configurada
-   - **Template WhatsApp**: envia template oficial da Cloud API (com variaveis)
-3. **Etiquetas**: aplique etiquetas automaticamente ao contato
-4. **Automacao**: dispare uma automacao do LionChat
-
-## Formularios Suportados
-
-| Plugin | Suporte |
-|--------|---------|
-| Elementor Pro Forms | Completo |
-| Contact Form 7 | Completo |
-| WPForms | Completo |
-
-## Atualizacao
-
-Para atualizar o plugin:
-1. Baixe a nova versao do link acima
-2. No WordPress: **Plugins > Adicionar Novo > Enviar Plugin**
-3. Selecione o zip novo e confirme a substituicao
-4. As configuracoes sao mantidas (salvas no banco de dados)
+No WordPress, **Desconectar** (leads que ainda não saíram são apagados; a pergunta diz quantos); e no LionChat, em **Configurações > Integrações > Webhook Universal**, exclua a linha do site. Desinstalar o plugin apaga tudo o que ele guardou.
 
 ## Requisitos
 
-- WordPress 5.0+
-- PHP 7.0+
-- Conta ativa no LionChat
+WordPress 5.2 e PHP 7.4 ou mais novos. Em servidor mais antigo, quem já usava a versão 3 continua com ela.
 
-## Versao
+## Publicar uma versão
 
-Atual: **2.9**
-
-## Changelog
-
-### v2.9
-- Cache buster `?v=LION_VERSION` no script do LionTrack — propagacao imediata de novas versoes do pixel quando o plugin e atualizado, sem precisar esperar cache do navegador expirar
-- Sem mudancas funcionais — toda nova feature do LionTrack (stitch via botao WhatsApp, geolocalizacao, captura de fbp/fbc/fbclid pra Meta CAPI EMQ alto) ja era automatica server-side, mas agora atualiza com 0 latencia em sites que ja tinham o pixel cacheado
-
-### v2.6 - v2.8
-- Auto-update via GitHub Releases (Plugin Update Checker integrado)
-- Validacao WhatsApp + acoes Flow Builder + hardening de seguranca
-- Toggle LionTrack so aparece se a conta tem a feature ativa
-- Custom Webhook do LionChat (zero mudanca backend)
-
-### v2.5
-- Tracking de campanhas (UTMs, gclid, fbclid, ctwa_*)
-- Cookie persistente 30 dias com renovacao automatica
-- Merge inteligente de custom_attributes na conversa
-- Fix: sanitizacao XSS nos campos extras do formulario
-- Flag Secure no cookie em HTTPS
-
-### v2.4
-- Suporte a templates WhatsApp Cloud API com variaveis
-- Auto-deteccao de formularios
-- Envio de respostas prontas automaticas
-- Criacao automatica de contatos
-- Suporte a Contact Form 7 e WPForms
+1. Acerte `Version:` e `LION_VERSION` em `lionchat-lead-integrator.php` e escreva o `RELEASE_NOTES.md` (primeira linha com a versão).
+2. `./build-zip.sh teste.zip` e instale num WordPress de teste.
+3. Crie a tag `vX.Y`. O zip publicado sai do mesmo roteiro.
